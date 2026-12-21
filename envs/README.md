@@ -1,2 +1,0 @@
-﻿# platform-infra
-#creating infra for my project
