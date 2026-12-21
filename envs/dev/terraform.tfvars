@@ -1,0 +1,1 @@
+argocd_chart_version = "<CHART_VERSION>"
