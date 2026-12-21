@@ -1,0 +1,43 @@
+name: terraform-apply
+
+on:
+  push:
+    branches: [main]
+    paths: ["envs/**"]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: terraform-dev
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    environment: dev
+    defaults:
+      run:
+        working-directory: envs/dev
+    env:
+      TF_VAR_gitops_token: ${{ secrets.GITOPS_TOKEN }}
+      TF_VAR_argocd_chart_version: ${{ vars.ARGOCD_CHART_VERSION }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_TERRAFORM_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - run: terraform init -input=false
+      - run: terraform apply -input=false -auto-approve
+
+      - name: Connect kubectl and register the Argo CD Application
+        run: |
+          aws eks update-kubeconfig --name dev-platform --region ${{ vars.AWS_REGION }}
+          git clone --depth 1 "https://x-access-token:${{ secrets.GITOPS_TOKEN }}@github.com/SRIRAM-byte/platform-gitops.git" gitops
+          kubectl apply -f gitops/clusters/dev/apps/frontend-demo.yaml

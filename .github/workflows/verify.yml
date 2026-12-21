@@ -1,0 +1,36 @@
+name: verify-dev
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_TERRAFORM_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Connect kubectl
+        run: aws eks update-kubeconfig --name dev-platform --region ${{ vars.AWS_REGION }}
+
+      - name: Argo CD status
+        run: kubectl -n argocd get application frontend-demo -o jsonpath='{.status.sync.status} {.status.health.status}{"\n"}'
+
+      - name: Pods
+        run: kubectl -n frontend-demo get pods -o wide
+
+      - name: Image pinned by digest
+        run: kubectl -n frontend-demo get deploy frontend-demo -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}' | grep -q '@sha256:' && echo "OK: digest pinned"
+
+      - name: Health check
+        run: |
+          kubectl -n frontend-demo port-forward svc/frontend-demo 8081:80 &
+          sleep 5
+          curl -fsS http://localhost:8081/healthz
