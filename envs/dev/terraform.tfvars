@@ -1,1 +1,1 @@
-argocd_chart_version = "<CHART_VERSION>"
+argocd_chart_version = "3.1.8"
