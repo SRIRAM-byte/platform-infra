@@ -26,13 +26,27 @@ jobs:
       TF_VAR_argocd_chart_version: ${{ vars.ARGOCD_CHART_VERSION }}
     steps:
       - uses: actions/checkout@v4
+
+      # TEMPORARY DEBUG STEP: prints OIDC claims only, never the token.
+      # Remove this step after the AWS login succeeds.
+      - name: Debug OIDC claims
+        run: |
+          RESP=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com")
+          TOKEN=$(echo "$RESP" | jq -r .value)
+          PAYLOAD=$(echo "$TOKEN" | cut -d. -f2 | tr '_-' '/+')
+          while [ $((${#PAYLOAD} % 4)) -ne 0 ]; do PAYLOAD="$PAYLOAD="; done
+          echo "$PAYLOAD" | base64 -d | jq '{sub, aud, ref, environment, repository, job_workflow_ref}'
+
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.10.5
+
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_TERRAFORM_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
+
       - run: terraform init -input=false
       - run: terraform apply -input=false -auto-approve
 
